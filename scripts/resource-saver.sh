@@ -50,7 +50,7 @@ show_status() {
   echo ""
   echo -e "  ${BOLD}[infra - Data & Monitoring]${RESET}"
   kubectl get statefulset rabbitmq redis -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
-  kubectl get deployment postgres minio authelia grafana loki prometheus -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
+  kubectl get deployment postgres rustfs authelia grafana loki prometheus -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
   echo -e "${CYAN}=================================================================${RESET}"
   echo ""
 }
@@ -120,7 +120,7 @@ sleep_all() {
 
   # 3. 나머지 인프라 및 모니터링 정지
   log_warn "🛑 일반 인프라 및 모니터링 스택을 정지합니다..."
-  kubectl scale deployment postgres minio kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n infra
+  kubectl scale deployment postgres rustfs kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n infra
   kubectl scale statefulset rabbitmq redis --replicas=0 -n infra
 
   echo ""
@@ -141,9 +141,9 @@ wake_all() {
     exit 1
   fi
 
-  # 1단계: 기본 인프라 기동 (Postgres, Redis, RabbitMQ, MinIO, Authelia)
-  log_info "🚀 [1/4단계] 기본 인프라 서비스 기동 (Postgres, Redis, RabbitMQ, MinIO, Authelia)..."
-  kubectl scale deployment postgres minio authelia --replicas=1 -n infra
+  # 1단계: 기본 인프라 기동 (Postgres, Redis, RabbitMQ, RustFS, Authelia)
+  log_info "🚀 [1/4단계] 기본 인프라 서비스 기동 (Postgres, Redis, RabbitMQ, RustFS, Authelia)..."
+  kubectl scale deployment postgres rustfs authelia --replicas=1 -n infra
   kubectl scale statefulset rabbitmq redis --replicas=1 -n infra
   log_info "⏳ 코어 인프라 안정화 대기 (7초)..."
   sleep 7

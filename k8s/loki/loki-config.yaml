@@ -19,11 +19,11 @@ data:
       path_prefix: /loki
       storage:
         s3:
-          endpoint: minio-service.infra.svc.cluster.local:9000
+          endpoint: rustfs-service.infra.svc.cluster.local:9000
           insecure: true
           bucketnames: loki-data
-          access_key_id: "${MINIO_ROOT_USER}"
-          secret_access_key: "${MINIO_ROOT_PASSWORD}"
+          access_key_id: "${RUSTFS_ACCESS_KEY}"
+          secret_access_key: "${RUSTFS_SECRET_KEY}"
           s3forcepathstyle: true
       replication_factor: 1
       ring:

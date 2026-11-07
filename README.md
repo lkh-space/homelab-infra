@@ -54,7 +54,7 @@ flowchart TB
 | :--- | :--- | :---: | :--- | :--- | :--- | :---: |
 | **PostgreSQL** | Deployment | 1 | 50Gi (`postgres-pvc`) | ClusterIP `5432` | *(L4 TCP)* | [문서 보기](.agents/references/services/postgres.md) |
 | **MongoDB** | StatefulSet | 3 | 10Gi x 3 (`mongodata`) | ClusterIP `27017` (`rs0` 3노드 복제셋) | *(L4 TCP)* | [문서 보기](.agents/references/services/mongo.md) |
-| **MinIO** | Deployment | 1 | 100Gi (`minio-pvc`) | S3: `30900` (NodePort)<br>Console: `30901` (NodePort) | `https://minio.homelab.local`<br>`https://s3.homelab.local` | [문서 보기](.agents/references/services/minio.md) |
+| **RustFS (S3)** | Deployment | 1 | 100Gi (`rustfs-pvc`) | S3: `30900` (NodePort)<br>Console: `30901` (NodePort) | `https://rustfs.homelab.local`<br>`https://s3.homelab.local` | [문서 보기](.agents/references/services/rustfs.md) |
 | **OpenSearch** | StatefulSet | 1 | 10Gi (`opensearch-storage`) | ClusterIP `9200` (REST), `9300` (Node) | `https://opensearch.homelab.local` | [문서 보기](.agents/references/services/opensearch.md) |
 | **Dashboards** | Deployment | 1 | - | ClusterIP `5601` | `https://dashboards.homelab.local` | [문서 보기](.agents/references/services/opensearch.md) |
 | **RabbitMQ** | StatefulSet | 1 | 5Gi (`rabbitmq-storage`) | AMQP `5672`<br>Web UI `15672` | `https://rabbitmq.homelab.local` | [문서 보기](.agents/references/services/rabbitmq.md) |
@@ -86,7 +86,7 @@ kubectl create namespace infra --dry-run=client -o yaml | kubectl apply -f -
 # 각 서비스별 시크릿 등록
 kubectl create secret generic postgres-secret --from-env-file=k8s/postgres/.env.postgres -n infra
 kubectl create secret generic mongo-secret --from-env-file=k8s/mongo/.env.mongo -n infra
-kubectl create secret generic minio-secret --from-env-file=k8s/minio/.env.minio -n infra
+kubectl create secret generic rustfs-secret --from-env-file=k8s/rustfs/.env.rustfs -n infra
 kubectl create secret generic opensearch-secret --from-env-file=k8s/opensearch/.env.opensearch -n infra
 kubectl create secret generic rabbitmq-secret --from-env-file=k8s/rabbitmq/.env.rabbitmq -n infra
 kubectl create secret generic redis-secret --from-env-file=k8s/redis/.env.redis -n infra
@@ -102,7 +102,7 @@ make deploy
 kubectl apply -f k8s/cert-manager/cluster-issuer.yaml
 kubectl apply -f k8s/postgres/postgres.yaml
 kubectl apply -f k8s/mongo/mongo.yaml
-kubectl apply -f k8s/minio/minio.yaml
+kubectl apply -f k8s/rustfs/rustfs.yaml
 kubectl apply -f k8s/opensearch/opensearch.yaml
 kubectl apply -f k8s/rabbitmq/rabbitmq.yaml
 kubectl apply -f k8s/redis/redis.yaml
@@ -157,7 +157,7 @@ make start    # 인프라 전체 기동 (MongoDB 3노드 정족수 자동 보장
 # 5. 개별 서비스 선택적 On / Off
 make start-postgres    / make stop-postgres
 make start-mongo       / make stop-mongo
-make start-minio       / make stop-minio
+make start-rustfs      / make stop-rustfs
 make start-opensearch  / make stop-opensearch
 make start-rabbitmq    / make stop-rabbitmq
 make start-redis       / make stop-redis
@@ -176,11 +176,11 @@ make check-monitoring
 
 ```bash
 # 전체 서비스 일시 정지 (Scale down)
-kubectl scale deployment postgres minio opensearch-dashboards --replicas=0 -n infra
+kubectl scale deployment postgres rustfs opensearch-dashboards --replicas=0 -n infra
 kubectl scale statefulset mongodb opensearch rabbitmq redis --replicas=0 -n infra
 
 # 전체 서비스 재가동 (Scale up)
-kubectl scale deployment postgres minio opensearch-dashboards --replicas=1 -n infra
+kubectl scale deployment postgres rustfs opensearch-dashboards --replicas=1 -n infra
 kubectl scale statefulset opensearch rabbitmq redis --replicas=1 -n infra
 kubectl scale statefulset mongodb --replicas=3 -n infra     # ⚠️ MongoDB는 반드시 3노드로 복원
 ```
@@ -190,7 +190,7 @@ kubectl scale statefulset mongodb --replicas=3 -n infra     # ⚠️ MongoDB는 
 
 ## 🔌 맥북 로컬 개발 시 포트포워딩
 
-MinIO(NodePort)를 제외한 서비스들은 클러스터 내부용(`ClusterIP`)이므로, 맥북 로컬 개발 시 아래 명령어로 로컬 포트에 연결합니다.
+RustFS(NodePort)를 제외한 서비스들은 클러스터 내부용(`ClusterIP`)이므로, 맥북 로컬 개발 시 아래 명령어로 로컬 포트에 연결합니다.
 
 ```bash
 # PostgreSQL (로컬 5432)
@@ -224,7 +224,7 @@ homelab-infra/
 │           ├── README.md          # 전체 서비스 요약 인덱스
 │           ├── postgres.md        # PostgreSQL 운영 명세서
 │           ├── mongo.md           # MongoDB Replica Set 운영 명세서
-│           ├── minio.md           # MinIO S3 운영 명세서
+│           ├── rustfs.md          # RustFS S3 운영 명세서
 │           ├── opensearch.md      # OpenSearch/Dashboards 운영 명세서
 │           ├── rabbitmq.md        # RabbitMQ 운영 명세서
 │           └── redis.md           # Redis 운영 명세서
@@ -245,7 +245,7 @@ homelab-infra/
     ├── cert-manager/              # cert-manager 사설 PKI ClusterIssuer 매니페스트
     ├── ingress/                   # Ingress 라우팅 및 TLS 매니페스트 (Traefik)
     ├── kubeview/                  # kubeview.yaml (클러스터 시각화 대시보드)
-    ├── minio/                     # minio.yaml, .env.minio.example
+    ├── rustfs/                    # rustfs.yaml, .env.rustfs.example
     ├── mongo/                     # mongo.yaml, .env.mongo.example
     ├── opensearch/                # opensearch.yaml, .env.opensearch.example
     ├── postgres/                  # postgres.yaml, .env.postgres.example

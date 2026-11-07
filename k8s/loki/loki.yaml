@@ -59,7 +59,7 @@ spec:
             - "-config.expand-env=true"
           envFrom:
             - secretRef:
-                name: minio-secret
+                name: rustfs-secret
           ports:
             - name: http-metrics
               containerPort: 3100

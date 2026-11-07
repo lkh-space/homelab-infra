@@ -17,7 +17,7 @@ HOSTS_FILE="/etc/hosts"
 
 # 등록할 홈랩 도메인 목록
 DOMAINS=(
-  "minio.homelab.local"
+  "rustfs.homelab.local"
   "s3.homelab.local"
   "rabbitmq.homelab.local"
   "dashboards.homelab.local"

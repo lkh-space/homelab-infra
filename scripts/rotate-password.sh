@@ -11,7 +11,7 @@ set -euo pipefail
 #   ./scripts/rotate-password.sh [서비스명] [새비밀번호(선택)]
 #
 # 지원 서비스:
-#   postgres, mongo, redis, rabbitmq, minio, opensearch, grafana, all
+#   postgres, mongo, redis, rabbitmq, rustfs, opensearch, grafana, all
 #
 # 예시:
 #   ./scripts/rotate-password.sh redis
@@ -58,7 +58,7 @@ usage() {
   echo "  - mongo       : MongoDB Replica Set 관리자 암호 변경"
   echo "  - redis       : Redis 접속 인증 비밀번호 변경"
   echo "  - rabbitmq    : RabbitMQ 기본 관리자 비밀번호 변경"
-  echo "  - minio       : MinIO 루트 비밀번호 변경 (Loki 자동 재동기화)"
+  echo "  - rustfs      : RustFS 루트 비밀번호 변경 (Loki 자동 재동기화)"
   echo "  - opensearch  : OpenSearch 초기 관리자 비밀번호 변경 (Dashboards 연계)"
   echo "  - grafana     : Grafana 관리자 비밀번호 변경"
   echo "=================================================================="
@@ -168,23 +168,23 @@ case "${SERVICE}" in
     echo -e "${GREEN}✔ RabbitMQ 비밀번호 변경 및 검증 완료!${NC}"
     ;;
 
-  minio)
-    echo "1. k8s/minio/.env.minio 파일 갱신..."
-    sed -i.bak "s|^MINIO_ROOT_PASSWORD=.*|MINIO_ROOT_PASSWORD=${NEW_PW}|" k8s/minio/.env.minio && rm -f k8s/minio/.env.minio.bak
+  rustfs)
+    echo "1. k8s/rustfs/.env.rustfs 파일 갱신..."
+    sed -i.bak "s|^RUSTFS_SECRET_KEY=.*|RUSTFS_SECRET_KEY=${NEW_PW}|" k8s/rustfs/.env.rustfs && rm -f k8s/rustfs/.env.rustfs.bak
     
-    echo "2. Kubernetes Secret(minio-secret) 갱신..."
-    kubectl create secret generic minio-secret --from-env-file=k8s/minio/.env.minio -n "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
+    echo "2. Kubernetes Secret(rustfs-secret) 갱신..."
+    kubectl create secret generic rustfs-secret --from-env-file=k8s/rustfs/.env.rustfs -n "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
     
-    echo "3. MinIO 파드 재기동 (새 루트 비밀번호 로딩)..."
-    kubectl rollout restart deployment minio -n "${NAMESPACE}"
-    kubectl rollout status deployment minio -n "${NAMESPACE}"
+    echo "3. RustFS 파드 재기동 (새 루트 비밀번호 로딩)..."
+    kubectl rollout restart deployment rustfs -n "${NAMESPACE}"
+    kubectl rollout status deployment rustfs -n "${NAMESPACE}"
     
-    echo -e "${YELLOW}⚠️ 연계 컴포넌트 재기동: Loki가 새 MinIO S3 비밀번호를 읽도록 재기동합니다...${NC}"
+    echo -e "${YELLOW}⚠️ 연계 컴포넌트 재기동: Loki가 새 RustFS S3 비밀번호를 읽도록 재기동합니다...${NC}"
     kubectl rollout restart deployment loki -n "${NAMESPACE}"
     kubectl rollout status deployment loki -n "${NAMESPACE}"
     
-    update_credentials_file "MINIO_ROOT_PASSWORD" "${NEW_PW}"
-    echo -e "${GREEN}✔ MinIO 및 Loki 비밀번호 동기화 완료!${NC}"
+    update_credentials_file "RUSTFS_SECRET_KEY" "${NEW_PW}"
+    echo -e "${GREEN}✔ RustFS 및 Loki 비밀번호 동기화 완료!${NC}"
     ;;
 
   opensearch)
@@ -239,7 +239,7 @@ case "${SERVICE}" in
 
   all)
     echo -e "${YELLOW}🔄 전체 7대 인프라 서비스의 비밀번호를 순차적으로 일괄 교체합니다...${NC}"
-    for svc in postgres mongo redis rabbitmq minio opensearch grafana; do
+    for svc in postgres mongo redis rabbitmq rustfs opensearch grafana; do
       echo ""
       echo -e "${CYAN}------------------------------------------------------------------${NC}"
       "$0" "$svc"

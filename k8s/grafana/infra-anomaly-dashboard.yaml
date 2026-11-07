@@ -12,7 +12,7 @@ data:
       "annotations": {
         "list": []
       },
-      "description": "Homelab 8대 인프라(MongoDB, PostgreSQL, Redis, RabbitMQ, OpenSearch, MinIO, Qdrant, Authelia) 이상 징후(Slow Query, Dump/대량 조회, 인증 실패, 에러 로그) 통합 탐지 대시보드",
+      "description": "Homelab 8대 인프라(MongoDB, PostgreSQL, Redis, RabbitMQ, OpenSearch, RustFS, Qdrant, Authelia) 이상 징후(Slow Query, Dump/대량 조회, 인증 실패, 에러 로그) 통합 탐지 대시보드",
       "editable": true,
       "fiscalYearStartMonth": 0,
       "graphTooltip": 1,
@@ -299,7 +299,7 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"infra\", pod=~\"(mongodb|postgres|minio|opensearch|qdrant|redis|rabbitmq).*\"}[1m]))",
+              "expr": "sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"infra\", pod=~\"(mongodb|postgres|rustfs|opensearch|qdrant|redis|rabbitmq).*\"}[1m]))",
               "legendFormat": "{{pod}} (Outbound TX)",
               "refId": "A"
             }
@@ -330,7 +330,7 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"infra\", container!=\"\", pod=~\"(mongodb|postgres|minio|opensearch|qdrant|redis|rabbitmq).*\"}[1m]))",
+              "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"infra\", container!=\"\", pod=~\"(mongodb|postgres|rustfs|opensearch|qdrant|redis|rabbitmq).*\"}[1m]))",
               "legendFormat": "{{pod}}",
               "refId": "A"
             }
@@ -460,7 +460,7 @@ data:
           "collapsed": false,
           "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 },
           "id": 104,
-          "title": "🔍 5. OpenSearch / 🧠 Qdrant / 🪣 MinIO / 🔐 Authelia 보안 및 에러 탐지 뷰",
+          "title": "🔍 5. OpenSearch / 🧠 Qdrant / 🪣 RustFS / 🔐 Authelia 보안 및 에러 탐지 뷰",
           "type": "row"
         },
         {
@@ -491,7 +491,7 @@ data:
         },
         {
           "datasource": { "type": "loki", "uid": "loki" },
-          "description": "Authelia SSO 게이트웨이의 로그인 실패/차단 이벤트와 MinIO S3 스토리지의 접근 거부(AccessDenied) 및 에러 로그를 실시간 감시합니다.",
+          "description": "Authelia SSO 게이트웨이의 로그인 실패/차단 이벤트와 RustFS S3 스토리지의 접근 거부(AccessDenied) 및 에러 로그를 실시간 감시합니다.",
           "gridPos": { "h": 9, "w": 12, "x": 12, "y": 43 },
           "id": 14,
           "options": {
@@ -507,12 +507,12 @@ data:
           "targets": [
             {
               "datasource": { "type": "loki", "uid": "loki" },
-              "expr": "{namespace=\"infra\", container=~\"authelia|minio\"} |~ \"(?i)(level=(warning|error)|unsuccessful|denied|unauthorized|forbidden|invalidaccesskeyid|signaturedoesnotmatch|error|fatal)\" |~ \"(?i)$search\"",
+              "expr": "{namespace=\"infra\", container=~\"authelia|rustfs\"} |~ \"(?i)(level=(warning|error)|unsuccessful|denied|unauthorized|forbidden|invalidaccesskeyid|signaturedoesnotmatch|error|fatal)\" |~ \"(?i)$search\"",
               "queryType": "range",
               "refId": "A"
             }
           ],
-          "title": "🔐 Authelia SSO & 🪣 MinIO S3 보안/접근통제 이상 탐지 로그",
+          "title": "🔐 Authelia SSO & 🪣 RustFS S3 보안/접근통제 이상 탐지 로그",
           "type": "logs"
         }
       ],
@@ -536,11 +536,11 @@ data:
               { "selected": false, "text": "redis", "value": "redis" },
               { "selected": false, "text": "rabbitmq", "value": "rabbitmq" },
               { "selected": false, "text": "opensearch", "value": "opensearch" },
-              { "selected": false, "text": "minio", "value": "minio" },
+              { "selected": false, "text": "rustfs", "value": "rustfs" },
               { "selected": false, "text": "qdrant", "value": "qdrant" },
               { "selected": false, "text": "authelia", "value": "authelia" }
             ],
-            "query": "mongodb,postgres,redis,rabbitmq,opensearch,minio,qdrant,authelia",
+            "query": "mongodb,postgres,redis,rabbitmq,opensearch,rustfs,qdrant,authelia",
             "refresh": 0,
             "regex": "",
             "skipUrlSync": false,

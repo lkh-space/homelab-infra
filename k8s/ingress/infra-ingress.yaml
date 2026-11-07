@@ -19,7 +19,7 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - minio.homelab.local
+        - rustfs.homelab.local
         - s3.homelab.local
         - rabbitmq.homelab.local
         - dashboards.homelab.local
@@ -29,14 +29,14 @@ spec:
         - auth.homelab.local
       secretName: homelab-infra-tls
   rules:
-    - host: minio.homelab.local
+    - host: rustfs.homelab.local
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: minio-service
+                name: rustfs-service
                 port:
                   number: 9001
     - host: s3.homelab.local
@@ -46,7 +46,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: minio-service
+                name: rustfs-service
                 port:
                   number: 9000
     - host: rabbitmq.homelab.local

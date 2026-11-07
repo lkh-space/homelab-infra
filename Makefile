@@ -15,7 +15,7 @@ RESET  := $(shell tput sgr0 2>/dev/null || echo "")
 .PHONY: help status start stop restart secrets deploy hosts check ca certs \
         start-postgres stop-postgres check-postgres \
         start-mongo stop-mongo check-mongo \
-        start-minio stop-minio check-minio \
+        start-rustfs stop-rustfs check-rustfs \
         start-opensearch stop-opensearch check-opensearch \
         start-rabbitmq stop-rabbitmq check-rabbitmq \
         start-redis stop-redis check-redis \
@@ -48,7 +48,7 @@ help:
 	@echo "  $(YELLOW)[개별 서비스 On / Off]$(RESET)"
 	@echo "    make start-postgres    / make stop-postgres"
 	@echo "    make start-mongo       / make stop-mongo   (3노드 정족수 보장)"
-	@echo "    make start-minio       / make stop-minio"
+	@echo "    make start-rustfs      / make stop-rustfs"
 	@echo "    make start-opensearch  / make stop-opensearch"
 	@echo "    make start-rabbitmq    / make stop-rabbitmq"
 	@echo "    make start-redis       / make stop-redis"
@@ -56,7 +56,7 @@ help:
 	@echo ""
 	@echo "  $(YELLOW)[개별 서비스 헬스체크]$(RESET)"
 	@echo "    make check-postgres    / make check-mongo"
-	@echo "    make check-minio       / make check-opensearch"
+	@echo "    make check-rustfs      / make check-opensearch"
 	@echo "    make check-rabbitmq    / make check-redis"
 	@echo ""
 	@echo "  $(YELLOW)[배포 및 시크릿 / 네트워크 / TLS]$(RESET)"
@@ -92,14 +92,14 @@ status:
 ## -----------------------------------------------------------------------------
 start:
 	@echo "$(GREEN)🚀 전체 인프라 서비스를 기동합니다...$(RESET)"
-	@kubectl scale deployment postgres minio opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=1 -n $(NAMESPACE)
+	@kubectl scale deployment postgres rustfs opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=1 -n $(NAMESPACE)
 	@kubectl scale statefulset opensearch rabbitmq redis --replicas=1 -n $(NAMESPACE)
 	@kubectl scale statefulset mongodb --replicas=3 -n $(NAMESPACE)
 	@echo "$(GREEN)✔ 전체 서비스 기동 명령 완료 (파드가 뜨기까지 수 초가 소요됩니다)$(RESET)"
 
 stop:
 	@echo "$(YELLOW)🛑 전체 인프라 서비스를 일시 정지(Scale to 0)합니다...$(RESET)"
-	@kubectl scale deployment postgres minio opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n $(NAMESPACE)
+	@kubectl scale deployment postgres rustfs opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n $(NAMESPACE)
 	@kubectl scale statefulset mongodb opensearch rabbitmq redis --replicas=0 -n $(NAMESPACE)
 	@echo "$(YELLOW)✔ 전체 서비스 정지 완료 (PVC 볼륨 데이터는 안전하게 보존됩니다)$(RESET)"
 
@@ -150,14 +150,14 @@ stop-mongo:
 	@echo "$(YELLOW)🛑 MongoDB Replica Set 일시 정지...$(RESET)"
 	@kubectl scale statefulset mongodb --replicas=0 -n $(NAMESPACE)
 
-# MinIO
-start-minio:
-	@echo "$(GREEN)🚀 MinIO 기동...$(RESET)"
-	@kubectl scale deployment minio --replicas=1 -n $(NAMESPACE)
+# RustFS (S3 Object Storage)
+start-rustfs:
+	@echo "$(GREEN)🚀 RustFS 기동...$(RESET)"
+	@kubectl scale deployment rustfs --replicas=1 -n $(NAMESPACE)
 
-stop-minio:
-	@echo "$(YELLOW)🛑 MinIO 일시 정지...$(RESET)"
-	@kubectl scale deployment minio --replicas=0 -n $(NAMESPACE)
+stop-rustfs:
+	@echo "$(YELLOW)🛑 RustFS 일시 정지...$(RESET)"
+	@kubectl scale deployment rustfs --replicas=0 -n $(NAMESPACE)
 
 # OpenSearch & Dashboards
 start-opensearch:
@@ -200,7 +200,7 @@ stop-kubeview:
 ## -----------------------------------------------------------------------------
 ## 🩺 헬스체크 (Health Checks)
 ## -----------------------------------------------------------------------------
-check: check-postgres check-mongo check-minio check-opensearch check-rabbitmq check-redis check-kubeview
+check: check-postgres check-mongo check-rustfs check-opensearch check-rabbitmq check-redis check-kubeview
 	@echo ""
 	@echo "$(GREEN)✨ 모든 서비스 검증 완료!$(RESET)"
 
@@ -212,9 +212,9 @@ check-mongo:
 	@echo -n "🍃 MongoDB ReplicaSet 점검: "
 	@kubectl exec -n $(NAMESPACE) mongodb-0 -c mongodb -- /bin/bash -c 'mongosh -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval "rs.status().ok"' 2>/dev/null | grep -q "1" && echo "$(GREEN)정상 (ReplicaSet OK)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
 
-check-minio:
-	@echo -n "🪣 MinIO 헬스체크: "
-	@kubectl exec -n $(NAMESPACE) deploy/minio -- curl -s -f http://localhost:9000/minio/health/ready >/dev/null && echo "$(GREEN)정상 (Ready)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
+check-rustfs:
+	@echo -n "🪣 RustFS 헬스체크: "
+	@kubectl exec -n $(NAMESPACE) deploy/rustfs -c rustfs -- curl -s -f http://localhost:9000/health >/dev/null && echo "$(GREEN)정상 (Ready)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
 
 check-opensearch:
 	@echo -n "🔍 OpenSearch 클러스터 점검: "
@@ -255,7 +255,7 @@ secrets:
 	@kubectl create namespace $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic postgres-secret --from-env-file=k8s/postgres/.env.postgres -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic mongo-secret --from-env-file=k8s/mongo/.env.mongo -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
-	@kubectl create secret generic minio-secret --from-env-file=k8s/minio/.env.minio -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
+	@kubectl create secret generic rustfs-secret --from-env-file=k8s/rustfs/.env.rustfs -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic opensearch-secret --from-env-file=k8s/opensearch/.env.opensearch -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic rabbitmq-secret --from-env-file=k8s/rabbitmq/.env.rabbitmq -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl create secret generic redis-secret --from-env-file=k8s/redis/.env.redis -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
@@ -290,7 +290,7 @@ deploy:
 	@kubectl apply -f k8s/cert-manager/cluster-issuer.yaml
 	@kubectl apply -f k8s/postgres/postgres.yaml
 	@kubectl apply -f k8s/mongo/mongo.yaml
-	@kubectl apply -f k8s/minio/minio.yaml
+	@kubectl apply -f k8s/rustfs/rustfs.yaml
 	@kubectl apply -f k8s/opensearch/opensearch.yaml
 	@kubectl apply -f k8s/rabbitmq/rabbitmq.yaml
 	@kubectl apply -f k8s/redis/redis.yaml
