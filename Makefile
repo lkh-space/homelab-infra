@@ -21,6 +21,7 @@ RESET  := $(shell tput sgr0 2>/dev/null || echo "")
         start-redis stop-redis check-redis \
         start-kubeview stop-kubeview check-kubeview \
         start-sonarqube stop-sonarqube check-sonarqube \
+        scan-infra scan-secrets scan-sast scan-all k8s-scan-infra sbom-rustfs sbom-sonarqube \
         check-monitoring check-backend \
         mem stop-apps start-apps stop-heavy start-heavy sleep wake \
         audit-users
@@ -61,6 +62,15 @@ help:
 	@echo "    make check-rustfs      / make check-opensearch"
 	@echo "    make check-rabbitmq    / make check-redis"
 	@echo "    make check-sonarqube"
+	@echo ""
+	@echo "  $(YELLOW)[🛡️ 보안 취약점 스캔 & SBOM (DevSecOps)]$(RESET)"
+	@echo "    make scan-infra        - k8s 매니페스트 보안 설정 오류(Misconfig) 스캔 (Trivy)"
+	@echo "    make scan-secrets      - 형상 관리 대상 내 시크릿/토큰 유출 스캔 (Trivy)"
+	@echo "    make scan-sast         - 인프라 스크립트 보안 취약점 스캔 (Semgrep)"
+	@echo "    make scan-all          - 인프라 전체 종합 보안 진단 일괄 실행"
+	@echo "    make k8s-scan-infra    - K8s 클러스터 내부 파드로 인프라 진단 (One-Shot Job)"
+	@echo "    make sbom-rustfs       - RustFS 이미지 CycloneDX SBOM 생성 (Trivy)"
+	@echo "    make sbom-sonarqube    - SonarQube 이미지 CycloneDX SBOM 생성 (Trivy)"
 	@echo ""
 	@echo "  $(YELLOW)[배포 및 시크릿 / 네트워크 / TLS]$(RESET)"
 	@echo "    make secrets           - .env 파일들로부터 k8s Secret 일괄 갱신"
@@ -349,3 +359,37 @@ certs:
 
 audit-users:
 	@./scripts/audit-users.sh
+
+## -----------------------------------------------------------------------------
+## 🛡️ 보안 취약점 스캔 & SBOM 생성 (Trivy & Semgrep)
+## -----------------------------------------------------------------------------
+scan-infra:
+	@echo "$(CYAN)🔍 [Trivy] Kubernetes 매니페스트 보안 설정 오류(Misconfig) 스캔...$(RESET)"
+	@trivy config ./k8s --severity HIGH,CRITICAL --exit-code 0
+
+scan-secrets:
+	@echo "$(CYAN)🔑 [Trivy] 시크릿 및 민감 토큰 유출 스캔...$(RESET)"
+	@trivy fs --scanners secret .
+
+scan-sast:
+	@echo "$(CYAN)🛡️  [Semgrep] 인프라 스크립트 보안 정적 분석 (SAST)...$(RESET)"
+	@semgrep scan --config p/security-audit --config p/ci scripts/
+
+scan-all: scan-infra scan-secrets scan-sast
+	@echo ""
+	@echo "$(GREEN)✨ 인프라 보안 종합 진단 완료!$(RESET)"
+
+k8s-scan-infra:
+	@echo "$(CYAN)☸️  [K8s Job] 쿠버네티스 일회성 파드로 클러스터 리소스 진단...$(RESET)"
+	@kubectl run trivy-scanner --rm -i --restart=Never --image=aquasec/trivy:latest -- k8s --report summary cluster
+
+sbom-rustfs:
+	@echo "$(CYAN)📦 [Trivy] RustFS 컨테이너 이미지 CycloneDX SBOM 생성...$(RESET)"
+	@trivy image --format cyclonedx --output sbom-rustfs.cdx.json rustfs/rustfs:latest
+	@echo "$(GREEN)✔ sbom-rustfs.cdx.json 생성 완료$(RESET)"
+
+sbom-sonarqube:
+	@echo "$(CYAN)📦 [Trivy] SonarQube 컨테이너 이미지 CycloneDX SBOM 생성...$(RESET)"
+	@trivy image --format cyclonedx --output sbom-sonarqube.cdx.json sonarqube:community
+	@echo "$(GREEN)✔ sbom-sonarqube.cdx.json 생성 완료$(RESET)"
+

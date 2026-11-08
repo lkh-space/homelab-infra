@@ -38,5 +38,6 @@ Thumbs.db
 *.bak
 *.tmp
 *.log
+*.cdx.json
 temp/
 INFRA_OPERATIONS_EXTRACT.md

@@ -30,6 +30,7 @@
 | **계정 전수 감사 및 이상 계정 침해 대응** | [`.agents/references/account-security.md`](file:///Users/limkeunhyeok/workspace/homelab-infra/.agents/references/account-security.md) | 5대 인프라 계정 전수 감사(`make audit-users`), 미승인 계정/데모 계정 탐지 및 5단계 침해 대응 런북 |
 | **호스트 재부팅 및 서비스 복구 런북** | [`.agents/references/host-reboot-recovery.md`](file:///Users/limkeunhyeok/workspace/homelab-infra/.agents/references/host-reboot-recovery.md) | Windows 호스트 재부팅 직후 WSL2/k3s 원클릭 자동 복구, 서비스 단계별 일괄/선택 기동(`make wake`), 쿼럼 및 엔드포인트 검증 |
 | **장애 대응 런북 및 트러블슈팅 가이드** | [`.agents/references/troubleshooting.md`](file:///Users/limkeunhyeok/workspace/homelab-infra/.agents/references/troubleshooting.md) | Windows 호스트 꺼짐/재부팅(1074/41) 진단, Traefik Ingress 503/404, RabbitMQ 406 충돌, AI 포트 불일치, 네트워크 두절 복구 |
+| **보안 정적 분석 & SBOM 가이드** | [`docs/security-scanning-guide.md`](file:///Users/limkeunhyeok/workspace/homelab-infra/docs/security-scanning-guide.md) | Semgrep 소스코드 SAST, Trivy K8s/시크릿 취약점 진단 및 CycloneDX 표준 포맷 SBOM 생성 런북 |
 | **호스트 인벤토리 및 플레이북** | [`inventory/hosts.ini`](file:///Users/limkeunhyeok/workspace/homelab-infra/inventory/hosts.ini)<br>[`playbooks/install-k3s.yml`](file:///Users/limkeunhyeok/workspace/homelab-infra/playbooks/install-k3s.yml) | 대상 서버 IP(`192.168.0.10`), SSH 사용자 계정, k3s 설치 매개변수 및 맥북용 kubeconfig 연동 로직 |
 
 ---
