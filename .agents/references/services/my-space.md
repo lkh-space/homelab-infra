@@ -25,13 +25,13 @@
 | 구분 | my-space-api (메인 API) | my-space-ai (AI 마이크로서비스) | my-space-frontend (웹) |
 | :--- | :--- | :--- | :--- |
 | **네임스페이스** | `apps` | `apps` | `apps` |
-| **외부 접근 URL** | `https://api.homelab.local`<br>(또는 `https://my-space.homelab.local/api`) | *(없음 - 클러스터 내부 비공개)* | `https://my-space.homelab.local` |
+| **외부 접근 URL** | `https://api.homelab.local`<br>(또는 `https://my-space.homelab.local/api`) | `https://my-space.homelab.local/api/v1/ai`<br>(Frontend Ingress 서브패스 라우팅) | `https://my-space.homelab.local` |
 | **내부 Service FQDN** | `my-space-api.apps.svc.cluster.local:3000` | `my-space-ai.apps.svc.cluster.local:3000` | `my-space-frontend.apps.svc.cluster.local:80` |
-| **통신 방식** | 외부 클라이언트 ➡️ API | **내부 MSA 전용 (API ➡️ AI 호출)** | 브라우저 ➡️ Frontend |
+| **통신 방식** | 외부 클라이언트 ➡️ API | **브라우저 직접 SSE 스트리밍 & 내부 RabbitMQ** | 브라우저 ➡️ Frontend |
 | **컨테이너 포트** | `3000` (Node.js) | `3001` (Node.js, Service 3000 ➡️ TargetPort 3001) | `80` (Nginx) |
-| **TLS 인증서 Secret** | `backend-tls` (cert-manager 자동 갱신) | - (내부 평문 통신) | `frontend-tls` (cert-manager 자동 갱신) |
-| **주요 엔드포인트** | - Swagger UI: `/docs`<br>- Health: `/health`<br>- Version: `/version` | - Health: `/health`<br>- AI Query: `/ai/query`<br>- Embedding: `/ai/embed` | - Web App: `/` |
-| **인증 게이트웨이** | `apps-authelia-forwardauth`, `apps-forward-auth-secret` 미들웨어 체인 적용 | 내부 통신 전용 (게이트웨이 우회/보안 격리) | `apps-authelia-forwardauth`, `apps-forward-auth-secret` 미들웨어 체인 적용 |
+| **TLS 인증서 Secret** | `backend-tls` (cert-manager 자동 갱신) | `frontend-tls` (Frontend Ingress 경유) | `frontend-tls` (cert-manager 자동 갱신) |
+| **주요 엔드포인트** | - Swagger UI: `/docs`<br>- Health: `/health`<br>- Version: `/version` | - Health: `/health`<br>- PTT 음성/SSE: `/api/v1/ai/voice/stream`<br>- 추론 중단: `/api/v1/ai/chat/interrupt`<br>- 시맨틱 검색: `/api/v1/ai/search` | - Web App: `/` |
+| **인증 게이트웨이** | `apps-authelia-forwardauth`, `apps-forward-auth-secret` 미들웨어 체인 적용 | `apps-authelia-forwardauth`, `apps-forward-auth-secret` 미들웨어 체인 적용 | `apps-authelia-forwardauth`, `apps-forward-auth-secret` 미들웨어 체인 적용 |
 
 ---
 
@@ -48,15 +48,15 @@
 | `SWAGGER_ENABLED` | `true` | Swagger UI (`/docs`) 활성화 여부 (`true` / `false`) |
 | `LOG_LEVEL` | `info` | 애플리케이션 로그 레벨 |
 | `DATABASE_URL` | `postgresql://postgres:...@postgres-service.infra.svc.cluster.local:5432/homelab_db` | PostgreSQL 연결 URI (Prisma) |
-| `MINIO_ENDPOINT` | `http://minio-service.infra.svc.cluster.local:9000` | MinIO 클러스터 내부 S3 엔드포인트 |
-| `MINIO_PORT` | `9000` | MinIO 포트 |
+| `MINIO_ENDPOINT` | `http://rustfs-service.infra.svc.cluster.local:9000` | RustFS(S3) 클러스터 내부 엔드포인트 (SDK 호환용 키 유지) |
+| `MINIO_PORT` | `9000` | RustFS S3 API 포트 |
 | `MINIO_USE_SSL` | `false` | 내부 HTTP 통신 사용 여부 |
-| `MINIO_ACCESS_KEY` | `admin` | MinIO Access Key |
-| `MINIO_SECRET_KEY` | *(Secret 관리)* | MinIO Secret Key |
+| `MINIO_ACCESS_KEY` | `admin` | RustFS Access Key |
+| `MINIO_SECRET_KEY` | *(Secret 관리)* | RustFS Secret Key |
 | `MINIO_BUCKET_DOCS` | `my-space-markdown` | 마크다운 문서 저장용 버킷 |
 | `MINIO_BUCKET_ASSETS`| `my-space-assets` | 이미지/에셋 저장용 버킷 |
 | `MINIO_REGION` | `us-east-1` | S3 SDK 호환 더미 리전 |
-| `MINIO_FORCE_PATH_STYLE` | `true` | MinIO 경로 스타일 필수 옵션 |
+| `MINIO_FORCE_PATH_STYLE` | `true` | S3 경로 스타일 필수 옵션 |
 | `OPENSEARCH_NODE` | `https://opensearch-service.infra.svc.cluster.local:9200` | OpenSearch 클러스터 내부 HTTPS 주소 |
 | `OPENSEARCH_USERNAME` | `admin` | OpenSearch 관리자 계정 |
 | `OPENSEARCH_PASSWORD` | *(Secret 관리)* | OpenSearch 비밀번호 |

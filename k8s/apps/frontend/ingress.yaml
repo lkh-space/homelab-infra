@@ -22,6 +22,13 @@ spec:
     - host: my-space.homelab.local
       http:
         paths:
+          - path: /api/v1/ai
+            pathType: Prefix
+            backend:
+              service:
+                name: my-space-ai
+                port:
+                  number: 3000
           - path: /api
             pathType: Prefix
             backend:
