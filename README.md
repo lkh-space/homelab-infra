@@ -59,6 +59,7 @@ flowchart TB
 | **Dashboards** | Deployment | 1 | - | ClusterIP `5601` | `https://dashboards.homelab.local` | [문서 보기](.agents/references/services/opensearch.md) |
 | **RabbitMQ** | StatefulSet | 1 | 5Gi (`rabbitmq-storage`) | AMQP `5672`<br>Web UI `15672` | `https://rabbitmq.homelab.local` | [문서 보기](.agents/references/services/rabbitmq.md) |
 | **Redis** | StatefulSet | 1 | 5Gi (`redis-storage`) | ClusterIP `6379` (AOF 활성화) | *(L4 TCP)* | [문서 보기](.agents/references/services/redis.md) |
+| **SonarQube** | Deployment | 1 | 10Gi (`sonarqube-pvc`) | ClusterIP `9000` | `https://sonarqube.homelab.local` | [문서 보기](.agents/references/services/sonarqube.md) |
 | **KubeView** | Deployment | 1 | - | ClusterIP `8000` | `https://kubeview.homelab.local` | [문서 보기](.agents/references/services/kubeview.md) |
 | **Grafana** (모니터링/로깅) | Deployment / DaemonSet | 1 / DS | 10Gi (Prom)<br>5Gi (Loki)<br>2Gi (Grafana) | ClusterIP `3000` (Grafana)<br>`9090` (Prometheus)<br>`3100` (Loki) | `https://grafana.homelab.local` | [문서 보기](.agents/references/services/monitoring.md) |
 | **Authelia** (SSO 게이트웨이) | Deployment | 1 | - (Postgres/Redis) | ClusterIP `9091` | `https://auth.homelab.local` | [문서 보기](.agents/references/services/authelia.md) |

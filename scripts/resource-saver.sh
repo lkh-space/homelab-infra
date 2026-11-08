@@ -46,7 +46,7 @@ show_status() {
   echo ""
   echo -e "  ${BOLD}[infra - Heavy]${RESET}"
   kubectl get statefulset opensearch mongodb -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
-  kubectl get deployment opensearch-dashboards -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
+  kubectl get deployment opensearch-dashboards sonarqube -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
   echo ""
   echo -e "  ${BOLD}[infra - Data & Monitoring]${RESET}"
   kubectl get statefulset rabbitmq redis -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
@@ -89,10 +89,10 @@ apps_on() {
 # ------------------------------------------------------------------------------
 heavy_off() {
   echo ""
-  log_warn "🛑 대용량 서비스(OpenSearch + Dashboards + MongoDB)를 정지(Scale to 0)합니다..."
+  log_warn "🛑 대용량 서비스(OpenSearch + Dashboards + MongoDB + SonarQube)를 정지(Scale to 0)합니다..."
   kubectl scale statefulset opensearch mongodb --replicas=0 -n infra
-  kubectl scale deployment opensearch-dashboards --replicas=0 -n infra
-  log_success "대용량 서비스 정지 완료! (약 1.8GB 메모리 즉시 절약, PVC 데이터 안전 보존)"
+  kubectl scale deployment opensearch-dashboards sonarqube --replicas=0 -n infra 2>/dev/null || true
+  log_success "대용량 서비스 정지 완료! (약 3.0GB 메모리 즉시 절약, PVC 데이터 안전 보존)"
 }
 
 heavy_on() {

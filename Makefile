@@ -20,6 +20,7 @@ RESET  := $(shell tput sgr0 2>/dev/null || echo "")
         start-rabbitmq stop-rabbitmq check-rabbitmq \
         start-redis stop-redis check-redis \
         start-kubeview stop-kubeview check-kubeview \
+        start-sonarqube stop-sonarqube check-sonarqube \
         check-monitoring check-backend \
         mem stop-apps start-apps stop-heavy start-heavy sleep wake \
         audit-users
@@ -53,11 +54,13 @@ help:
 	@echo "    make start-rabbitmq    / make stop-rabbitmq"
 	@echo "    make start-redis       / make stop-redis"
 	@echo "    make start-kubeview    / make stop-kubeview"
+	@echo "    make start-sonarqube   / make stop-sonarqube"
 	@echo ""
 	@echo "  $(YELLOW)[개별 서비스 헬스체크]$(RESET)"
 	@echo "    make check-postgres    / make check-mongo"
 	@echo "    make check-rustfs      / make check-opensearch"
 	@echo "    make check-rabbitmq    / make check-redis"
+	@echo "    make check-sonarqube"
 	@echo ""
 	@echo "  $(YELLOW)[배포 및 시크릿 / 네트워크 / TLS]$(RESET)"
 	@echo "    make secrets           - .env 파일들로부터 k8s Secret 일괄 갱신"
@@ -197,6 +200,15 @@ stop-kubeview:
 	@echo "$(YELLOW)🛑 KubeView 일시 정지...$(RESET)"
 	@kubectl scale deployment kubeview --replicas=0 -n $(NAMESPACE)
 
+# SonarQube (코드 정적 분석 & 품질 게이트)
+start-sonarqube:
+	@echo "$(GREEN)🚀 SonarQube 기동...$(RESET)"
+	@kubectl scale deployment sonarqube --replicas=1 -n $(NAMESPACE)
+
+stop-sonarqube:
+	@echo "$(YELLOW)🛑 SonarQube 일시 정지...$(RESET)"
+	@kubectl scale deployment sonarqube --replicas=0 -n $(NAMESPACE)
+
 ## -----------------------------------------------------------------------------
 ## 🩺 헬스체크 (Health Checks)
 ## -----------------------------------------------------------------------------
@@ -231,6 +243,10 @@ check-redis:
 check-kubeview:
 	@echo -n "👁️  KubeView 헬스체크: "
 	@kubectl exec -n $(NAMESPACE) deploy/kubeview -- wget -q -O - http://localhost:8000/health >/dev/null 2>&1 && echo "$(GREEN)정상 (Ready)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
+
+check-sonarqube:
+	@echo -n "🔎 SonarQube 헬스체크: "
+	@kubectl exec -n $(NAMESPACE) deploy/sonarqube -c sonarqube -- curl -s http://localhost:9000/api/system/status 2>/dev/null | grep -q '"status":"UP"' && echo "$(GREEN)정상 (UP)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
 
 check-backend:
 	@echo -n "🚀 Backend 헬스체크: "
@@ -271,6 +287,9 @@ secrets:
 	@if [ -f k8s/grafana/.env.grafana ]; then \
 		kubectl create secret generic grafana-secret --from-env-file=k8s/grafana/.env.grafana -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	fi
+	@if [ -f k8s/sonarqube/.env.sonarqube ]; then \
+		kubectl create secret generic sonarqube-secret --from-env-file=k8s/sonarqube/.env.sonarqube -n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	fi
 	@if [ -f k8s/apps/api/.env.api ]; then \
 		kubectl create secret generic api-secret --from-env-file=k8s/apps/api/.env.api -n apps --dry-run=client -o yaml | kubectl apply -f - ; \
 	fi
@@ -295,6 +314,7 @@ deploy:
 	@kubectl apply -f k8s/rabbitmq/rabbitmq.yaml
 	@kubectl apply -f k8s/redis/redis.yaml
 	@kubectl apply -f k8s/kubeview/kubeview.yaml
+	@kubectl apply -f k8s/sonarqube/sonarqube.yaml
 	@kubectl apply -f k8s/prometheus/prometheus-rbac.yaml
 	@kubectl apply -f k8s/prometheus/prometheus-config.yaml
 	@kubectl apply -f k8s/prometheus/prometheus.yaml

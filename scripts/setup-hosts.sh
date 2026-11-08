@@ -24,6 +24,7 @@ DOMAINS=(
   "opensearch.homelab.local"
   "kubeview.homelab.local"
   "grafana.homelab.local"
+  "sonarqube.homelab.local"
   "auth.homelab.local"
   "argocd.homelab.local"
   "my-space.homelab.local"

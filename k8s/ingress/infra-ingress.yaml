@@ -27,6 +27,7 @@ spec:
         - kubeview.homelab.local
         - grafana.homelab.local
         - auth.homelab.local
+        - sonarqube.homelab.local
       secretName: homelab-infra-tls
   rules:
     - host: rustfs.homelab.local
@@ -89,3 +90,13 @@ spec:
                 name: grafana-service
                 port:
                   number: 3000
+    - host: sonarqube.homelab.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarqube-service
+                port:
+                  number: 9000
