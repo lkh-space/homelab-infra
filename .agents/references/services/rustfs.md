@@ -12,7 +12,7 @@
 - **워크로드 유형**: Deployment (`rustfs`)
 - **기본 복제본 수**: 1
 - **배포 전략**: `Recreate`
-- **컨테이너 이미지**: `rustfs/rustfs:latest` (`imagePullPolicy: IfNotPresent`)
+- **컨테이너 이미지**: `rustfs/rustfs:latest` (`imagePullPolicy: IfNotPresent`) — *(v1 현행; `my-space` v2 컷오버 전 검증된 고정 버전 또는 digest로 고정 예정, [`ADR-0010`](file:///Users/limkeunhyeok/workspace/my-space-docs/architecture/adr/adr-0010-rustfs-v2-adoption.md)·[`INF-001`](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-001-infra-architecture.md))*
 - **라이선스**: Apache License 2.0
 - **스토리지 (PVC)**:
   - PVC 이름: `rustfs-pvc`

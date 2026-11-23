@@ -116,3 +116,7 @@ kubectl apply --server-side --force-conflicts -k k8s/argocd
   # 실시간 이미지 감시 및 롤아웃 로그 확인
   kubectl logs -n argocd -l app.kubernetes.io/name=argocd-image-updater -f
   ```
+
+> [!IMPORTANT]
+> **`my-space` v2 전환 시 변경 예정 (`INF-005`)**:
+> 위 `latest` + `write-back-method: argocd` 구성은 **v1 현행 방식**입니다. `my-space` v2 컷오버 시에는 digest 고정 GitOps 승격으로 전환하며, 롤백 덮어쓰기를 방지하기 위해 `my-space-api`·`my-space-ai`·`my-space-frontend` Application의 `argocd-image-updater.*` 어노테이션을 제거하고 기존 `argocd` 파라미터 오버라이드를 초기화합니다. 자세한 절차는 [`docs/my-space-v2-infra-guide.md`](file:///Users/limkeunhyeok/workspace/homelab-infra/docs/my-space-v2-infra-guide.md)를 참조하십시오.

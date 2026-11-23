@@ -73,44 +73,64 @@
 | 키 이름 | 기본값 / 설정 예시 | 설명 |
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | Node.js 런타임 모드 |
-| `PORT` | `3000` | 애플리케이션 수신 포트 |
+| `PORT` | `3001` *(Deployment `containerPort: 3001`)* | 애플리케이션 수신 포트 (Service `3000` ➔ TargetPort `3001`) |
 | `IS_LOCAL` | `false` | 로컬 실행 여부 플래그 |
 | `SWAGGER_ENABLED` | `true` | Swagger UI (`/docs`) 활성화 여부 (`true` / `false`) |
 | `LOG_LEVEL` | `info` | 애플리케이션 로그 레벨 |
-| **`GEMINI_API_KEY`** | `your_actual_gemini_api_key_here` | Google Gemini API 인증 키 (필수) |
-| `GEMINI_LLM_MODEL` | `gemini-1.5-flash` | 기본 LLM 생성 모델 |
-| `GEMINI_EMBEDDING_MODEL` | `text-embedding-004` | 텍스트 임베딩 모델 (768차원) |
+| **`GEMINI_API_KEY`** | *(Secret 관리)* | Google Gemini API 인증 키 (필수) |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | 기본 LLM 생성 모델 |
+| `GEMINI_EMBEDDING_MODEL` | `text-embedding-004` | 텍스트 임베딩 모델 |
 | **`QDRANT_URL`** | **`http://qdrant-service.infra.svc.cluster.local:6333`** | Qdrant Vector DB 클러스터 내부 엔드포인트 |
 | **`QDRANT_API_KEY`** | *(Secret 관리)* | Qdrant REST/gRPC 인증 API Key |
-| `DATABASE_URL` | `postgresql://postgres:...@postgres-service.infra.svc.cluster.local:5432/homelab_db` | PostgreSQL 연결 URI (공유 메타데이터 조회용) |
-| `CORS_ORIGINS` | `https://my-space.homelab.local,https://api.homelab.local` | 브라우저 교차 출처(CORS) 허용 도메인 목록 (쉼표 구분) |
+| `QDRANT_COLLECTION` | `personal-documents` | Qdrant 벡터 컬렉션 이름 |
+| `DATABASE_URL` | `postgresql://postgres:...@postgres-service.infra.svc.cluster.local:5432/homelab_db` | PostgreSQL 연결 URI (v1 현행; v2 컷오버 시 최소 권한 계정으로 교체 예정) |
+| `MINIO_*` | `http://rustfs-service.infra.svc.cluster.local:9000` 등 | RustFS(S3) 본문 조회 설정 (v2 컷오버 시 읽기 전용 키로 교체 예정) |
+| `RABBITMQ_URL`, `RABBITMQ_INDEXING_QUEUE` | `amqp://...`, `markdown-indexing-queue` | 비동기 인덱싱 이벤트 소비 브로커 및 큐 이름 |
+| `CORS_ORIGINS` | `https://my-space.homelab.local,https://api.homelab.local` | 브라우저 교차 출처(CORS) 허용 도메인 목록 (v2에서 단일 출처로 정리 예정) |
 | `AUTH_FORWARDED_SECRET` | *(Secret 관리)* | 리버스 프록시(`x-forwarded-auth-secret`) 검증용 64자리 공유 시크릿 |
+
+> [!NOTE]
+> v1 템플릿(`.env.ai.example`)에 남아 있는 `OPENSEARCH_*` 키는 `ai` 책임 경계(`ARC-007`, `INF-007`)에 따라 **v2 컷오버 시 `ai-secret`에서 제거**합니다.
 
 ### 3) `my-space-frontend` (`frontend-secret`)
 환경변수는 Kubernetes Secret `frontend-secret`([`k8s/apps/frontend/.env.frontend`](file:///Users/limkeunhyeok/workspace/homelab-infra/k8s/apps/frontend/.env.frontend))을 통해 주입됩니다.
 
-| 키 이름 | 기본값 / 현재값 | 설명 |
+> [!WARNING]
+> **`frontend-secret`은 브라우저 공개 설정입니다 (비밀 저장 금지)**
+> 프론트엔드 Nginx 컨테이너 기동 시(`40-generate-env.sh`) `VITE_*` 환경변수가 `/usr/share/nginx/html/env-config.js`로 출력되어 사용자 브라우저에 평문 공개됩니다. API 키·토큰·비밀번호 등 민감 정보는 절대 포함하지 마십시오.
+
+| 키 이름 | 기본값 / 현재값 (v1) | 설명 |
 | :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | `https://api.homelab.local` | 프론트엔드가 호출할 메인 REST API 베이스 URL |
-| `VITE_BACKEND_URL` | `https://api.homelab.local` | 프론트엔드 백엔드 통신 호스트 URL |
+| `VITE_API_BASE_URL` | `https://api.homelab.local` | 메인 REST API 베이스 URL (**v2 컷오버 시 동일 출처 `/api` 또는 `https://my-space.homelab.local`로 전환**) |
+| `VITE_BACKEND_URL` | `https://api.homelab.local` | 백엔드 통신 호스트 URL (**v2 컷오버 시 동일 출처로 전환**) |
 | `VITE_APP_ENV` | `production` | 애플리케이션 실행 환경 |
 
 ---
 
 ## 4. 프로브 및 장애 감지 (Health Probes)
 
-| 서비스 | 프로브 종류 | 경로 | 초기 지연 | 검사 주기 | 타임아웃 / 임계치 |
+| 서비스 | 프로브 종류 | 경로 / 방식 | 초기 지연 | 검사 주기 | 타임아웃 / 임계치 |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **`my-space-api`** | Readiness Probe | `/health` (Port 3000) | 5초 | 10초 | 3초 / 실패 3회 |
-| **`my-space-api`** | Liveness Probe | `/health` (Port 3000) | 15초 | 20초 | 3초 / 실패 3회 |
-| **`my-space-ai`** | Readiness Probe | `/health` (Port 3000) | 5초 | 10초 | 3초 / 실패 3회 |
-| **`my-space-ai`** | Liveness Probe | `/health` (Port 3000) | 15초 | 20초 | 3초 / 실패 3회 |
-| **`my-space-frontend`** | Readiness Probe | `/` (Port 80) | 3초 | 10초 | 3초 / 실패 3회 |
-| **`my-space-frontend`** | Liveness Probe | `/` (Port 80) | 10초 | 15초 | 3초 / 실패 3회 |
+| **`my-space-api`** | Readiness Probe | HTTP `/health` (Port 3000) | 5초 | 10초 | 3초 / 실패 3회 |
+| **`my-space-api`** | Liveness Probe | HTTP `/health` (Port 3000) | 15초 | 20초 | 3초 / 실패 3회 |
+| **`my-space-ai`** | Readiness Probe | TCP Socket (Port 3001) | 5초 | 10초 | 3초 / 실패 3회 |
+| **`my-space-ai`** | Liveness Probe | TCP Socket (Port 3001) | 15초 | 20초 | 3초 / 실패 3회 |
+| **`my-space-frontend`** | Readiness Probe | HTTP `/` (Port 80) | 3초 | 10초 | 3초 / 실패 3회 |
+| **`my-space-frontend`** | Liveness Probe | HTTP `/` (Port 80) | 10초 | 15초 | 3초 / 실패 3회 |
 
 ---
 
-## 5. 개발자 운영 런북 및 모니터링
+## 5. v2 전환(Cutover) 예정 변경 사항
+
+개인 홈랩 특성상 v1을 잠시 중단(`scale to 0`)하고 PostgreSQL·RustFS를 백업한 뒤 아래 항목을 한 번에 전환합니다. 그림과 단계별 체크리스트는 **[`my-space` v2 인프라 전환 가이드](file:///Users/limkeunhyeok/workspace/homelab-infra/docs/my-space-v2-infra-guide.md)**를 참조하십시오.
+
+- **단일 출처(Ingress) 통합**: `k8s/apps/api/ingress.yaml`(`api.homelab.local`)을 삭제해 `my-space.homelab.local` 단일 호스트로 통합하고 내부 전용 `POST /internal/v1/documents` 외부 노출 차단 ([INF-003](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-003-network-access.md)).
+- **시크릿·권한 정비**: `api-secret`·`ai-secret`에 내부 서비스 인증(`X-Internal-Service-Secret` 대응) 키 추가, `api-secret`에 `SLACK_WEBHOOK_URL`·`HOLIDAY_API_KEY` 추가, `ai-secret`에서 `OPENSEARCH_*` 제거 및 DB·RustFS 최소 권한 계정 교체 ([INF-007](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-007-secrets.md)).
+- **Digest 고정 GitOps 전환**: Argo CD Application 3건의 `argocd-image-updater.*` 어노테이션 제거·오버라이드 초기화 및 Deployment `:latest`/`Always` ➔ 고정 digest/`IfNotPresent` 전환 ([INF-005](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-005-ci-cd.md)).
+
+---
+
+## 6. 개발자 운영 런북 및 모니터링
 
 ### 1) 실시간 로그 확인
 ```bash
