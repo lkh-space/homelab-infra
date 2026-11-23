@@ -38,7 +38,7 @@ Windows Desktop에 로그인한 뒤, 관리자 권한으로 아래 배치파일�
      - `6443` (Kubernetes API Server)
      - `22` (SSH 터널링 및 Ansible)
      - `80`, `443` (Traefik Ingress HTTP/HTTPS)
-     - `30900`, `30901` (MinIO S3 / Console NodePort)
+     - `30900`, `30901` (RustFS S3 / Console NodePort)
 
 > [!NOTE]
 > **외부 네트워크(카페, 사무실 등)에서 원격 접속 시**:
@@ -81,7 +81,7 @@ make status
   ```bash
   make wake
   ```
-  *(내부 동작: 의존성 순서에 따라 Postgres/Redis/RabbitMQ/MinIO/Authelia ➔ 모니터링 스택 ➔ OpenSearch & Mongo 3노드 ➔ My Space 앱 순차 기동)*
+  *(내부 동작: 의존성 순서에 따라 Postgres/Redis/RabbitMQ/RustFS/Qdrant/Authelia ➔ OpenSearch & Mongo 3노드 ➔ 모니터링 스택 ➔ My Space 앱 순차 기동)*
 
 - **옵션 B: 핵심 데이터 인프라만 기동**:
   ```bash
@@ -121,11 +121,14 @@ make check
 make check-monitoring
 
 # 3. 외부 공개 Ingress 및 웹/API 응답 확인
+# [v1 현행] 별도 API 도메인 헬스체크 (v2 컷오버 후 api.homelab.local은 삭제됨)
 curl -k -I https://api.homelab.local/health
-# ➔ HTTP/2 200 OK
+# ➔ HTTP/2 200 OK (v1)
 
+# [v1/v2 공통] 동일 출처 메인 웹앱 진입 확인
 curl -k -I https://my-space.homelab.local
 # ➔ HTTP/2 302 Found (Authelia SSO 리다이렉트)
+# *(v2 전환 후 API·원본·Catch-up 상세 검증은 my-space-docs INF-011 RB-001 참조)*
 ```
 
 ---
@@ -169,7 +172,7 @@ curl -k -I https://my-space.homelab.local
 2. **`scripts/resource-saver.sh` (`make wake`)**:
    - `wake_all()` 함수 시작 시 API 서버 통신 가능 여부를 사전 검증.
    - 18개 파드를 한 번에 올리지 않고, **4단계 시간차 지연 기동(Staged Wakeup)**을 적용:
-     - **1단계**: 코어 DB/스토리지 (Postgres, Redis, MinIO, RabbitMQ, Authelia) 기동 ➔ `7초 대기`
+     - **1단계**: 코어 DB/스토리지 (Postgres, Redis, RustFS, RabbitMQ, Qdrant, Authelia) 기동 ➔ `7초 대기`
      - **2단계**: Heavy 미들웨어 (MongoDB 3노드, OpenSearch) 기동 ➔ `10초 대기 (정족수 확보)`
      - **3단계**: 모니터링 스택 (Prometheus, Loki, Grafana, KubeView) 기동 ➔ `5초 대기`
      - **4단계**: My Space 애플리케이션 (API, AI, Frontend) 최종 기동

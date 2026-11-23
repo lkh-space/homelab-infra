@@ -49,7 +49,7 @@ show_status() {
   kubectl get deployment opensearch-dashboards sonarqube -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
   echo ""
   echo -e "  ${BOLD}[infra - Data & Monitoring]${RESET}"
-  kubectl get statefulset rabbitmq redis -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
+  kubectl get statefulset rabbitmq redis qdrant -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
   kubectl get deployment postgres rustfs authelia grafana loki prometheus -n infra -o custom-columns="NAME:.metadata.name,DESIRED:.spec.replicas,READY:.status.readyReplicas" 2>/dev/null || true
   echo -e "${CYAN}=================================================================${RESET}"
   echo ""
@@ -60,15 +60,16 @@ show_status() {
 # ------------------------------------------------------------------------------
 apps_off() {
   echo ""
-  log_warn "🛑 My Space 애플리케이션(frontend, backend)을 일시 정지(Scale to 0)합니다..."
+  log_warn "🛑 My Space 애플리케이션(frontend, api, ai)을 일시 정지(Scale to 0)합니다..."
   # ArgoCD Self-Heal이 복구하지 않도록 자동 동기화 잠시 해제
-  kubectl patch app my-space-backend -n argocd --type merge -p '{"spec":{"syncPolicy":null}}' 2>/dev/null || true
   kubectl patch app my-space-api -n argocd --type merge -p '{"spec":{"syncPolicy":null}}' 2>/dev/null || true
   kubectl patch app my-space-ai -n argocd --type merge -p '{"spec":{"syncPolicy":null}}' 2>/dev/null || true
   kubectl patch app my-space-frontend -n argocd --type merge -p '{"spec":{"syncPolicy":null}}' 2>/dev/null || true
 
-  kubectl scale deployment my-space-backend my-space-api my-space-ai my-space-frontend --replicas=0 -n apps 2>/dev/null || true
-  log_success "My Space 애플리케이션 정지 완료!"
+  kubectl scale deployment my-space-api my-space-ai my-space-frontend --replicas=0 -n apps 2>/dev/null || true
+  log_info "⏳ 진행 중인 요청·워커 종료 대기 중 (최대 60초)..."
+  kubectl wait --for=delete pod -l 'app in (my-space-api,my-space-ai,my-space-frontend)' -n apps --timeout=60s 2>/dev/null || true
+  log_success "My Space 애플리케이션 정지 및 파드 종료 완료!"
 }
 
 apps_on() {
@@ -77,7 +78,6 @@ apps_on() {
   kubectl scale deployment my-space-api my-space-ai my-space-frontend --replicas=1 -n apps 2>/dev/null || true
 
   # ArgoCD 자동 동기화 복구
-  kubectl patch app my-space-backend -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}' 2>/dev/null || true
   kubectl patch app my-space-api -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}' 2>/dev/null || true
   kubectl patch app my-space-ai -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}' 2>/dev/null || true
   kubectl patch app my-space-frontend -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}' 2>/dev/null || true
@@ -121,7 +121,7 @@ sleep_all() {
   # 3. 나머지 인프라 및 모니터링 정지
   log_warn "🛑 일반 인프라 및 모니터링 스택을 정지합니다..."
   kubectl scale deployment postgres rustfs kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n infra
-  kubectl scale statefulset rabbitmq redis --replicas=0 -n infra
+  kubectl scale statefulset rabbitmq redis qdrant --replicas=0 -n infra
 
   echo ""
   log_success "✨ Deep Sleep 전환 완료! (약 3.5GB+ 메모리 절약, 호스트 자원 확보)"
@@ -141,10 +141,10 @@ wake_all() {
     exit 1
   fi
 
-  # 1단계: 기본 인프라 기동 (Postgres, Redis, RabbitMQ, RustFS, Authelia)
-  log_info "🚀 [1/4단계] 기본 인프라 서비스 기동 (Postgres, Redis, RabbitMQ, RustFS, Authelia)..."
+  # 1단계: 기본 인프라 기동 (Postgres, Redis, RabbitMQ, RustFS, Qdrant, Authelia)
+  log_info "🚀 [1/4단계] 기본 인프라 서비스 기동 (Postgres, Redis, RabbitMQ, RustFS, Qdrant, Authelia)..."
   kubectl scale deployment postgres rustfs authelia --replicas=1 -n infra
-  kubectl scale statefulset rabbitmq redis --replicas=1 -n infra
+  kubectl scale statefulset rabbitmq redis qdrant --replicas=1 -n infra
   log_info "⏳ 코어 인프라 안정화 대기 (7초)..."
   sleep 7
 

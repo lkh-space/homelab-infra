@@ -14,8 +14,9 @@
    - 변경된 비밀번호는 프로젝트 루트의 `.credentials.local` 파일에 자동(또는 수동)으로 기록됩니다.
    - 이 파일은 `.gitignore`에 등록되어 **GitHub에 절대 커밋되거나 유출되지 않습니다.**
 3. **연계 서비스 주의사항**:
-   - **MinIO 비밀번호 변경 시**: MinIO를 로그 스토리지로 사용하는 **Loki 파드도 함께 재기동**되어야 합니다.
+   - **RustFS 비밀번호 변경 시**: RustFS를 로그 스토리지로 사용하는 **Loki 파드도 함께 재기동**되어야 합니다.
    - **OpenSearch 비밀번호 변경 시**: 웹 콘솔인 **OpenSearch Dashboards 파드도 함께 재기동**되어야 합니다.
+   - **`apps` 네임스페이스 연계 주의**: `scripts/rotate-password.sh`는 `infra` 네임스페이스의 인프라 루트 자격 증명만 갱신합니다. PostgreSQL·RustFS·OpenSearch·RabbitMQ 비밀번호를 변경한 경우, 해당 계정을 참조하는 `k8s/apps/api/.env.api`·`k8s/apps/ai/.env.ai`도 함께 수정한 뒤 `make secrets` ➔ `my-space-api`·`my-space-ai` 재기동을 수행해야 합니다. (v2에서는 서비스별 최소 권한 계정으로 분리 예정 — `INF-007` 참조)
 
 ---
 
@@ -39,8 +40,8 @@
 # RabbitMQ만 단독 변경
 ./scripts/rotate-password.sh rabbitmq
 
-# MinIO만 단독 변경 (Loki까지 자동 재동기화)
-./scripts/rotate-password.sh minio
+# RustFS만 단독 변경 (Loki까지 자동 재동기화)
+./scripts/rotate-password.sh rustfs
 
 # Grafana만 단독 변경
 ./scripts/rotate-password.sh grafana
@@ -158,27 +159,27 @@ make check-rabbitmq
 
 ---
 
-### 🪣 5. MinIO 비밀번호 변경 (⚠️ Loki 연계 필수)
+### 🪣 5. RustFS 비밀번호 변경 (⚠️ Loki 연계 필수)
 
-MinIO 비밀번호를 변경하면, MinIO를 S3 스토리지로 사용하는 **Loki 파드도 반드시 함께 재기동**해야 로그 저장이 끊기지 않습니다.
+RustFS 비밀번호를 변경하면, RustFS를 S3 스토리지로 사용하는 **Loki 파드도 반드시 함께 재기동**해야 로그 저장이 끊기지 않습니다.
 
 ```bash
-# 1) 로컬 k8s/minio/.env.minio 파일 수정
-#    MINIO_ROOT_PASSWORD=<NEW_PASSWORD>
+# 1) 로컬 k8s/rustfs/.env.rustfs 파일 수정
+#    RUSTFS_SECRET_KEY=<NEW_PASSWORD>
 
-# 2) Kubernetes Secret 갱신 (minio-secret)
-kubectl create secret generic minio-secret --from-env-file=k8s/minio/.env.minio -n infra --dry-run=client -o yaml | kubectl apply -f -
+# 2) Kubernetes Secret 갱신 (rustfs-secret)
+kubectl create secret generic rustfs-secret --from-env-file=k8s/rustfs/.env.rustfs -n infra --dry-run=client -o yaml | kubectl apply -f -
 
-# 3) MinIO 파드 재기동 (새 루트 비밀번호 로딩)
-kubectl rollout restart deployment minio -n infra
-kubectl rollout status deployment minio -n infra
+# 3) RustFS 파드 재기동 (새 루트 비밀번호 로딩)
+kubectl rollout restart deployment rustfs -n infra
+kubectl rollout status deployment rustfs -n infra
 
 # 4) [필수] Loki 파드 재기동 (새 S3 인증 정보 적용)
 kubectl rollout restart deployment loki -n infra
 kubectl rollout status deployment loki -n infra
 
 # 5) 검증
-make check-minio && make check-monitoring
+make check-rustfs && make check-monitoring
 ```
 
 ---

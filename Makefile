@@ -19,6 +19,7 @@ RESET  := $(shell tput sgr0 2>/dev/null || echo "")
         start-opensearch stop-opensearch check-opensearch \
         start-rabbitmq stop-rabbitmq check-rabbitmq \
         start-redis stop-redis check-redis \
+        start-qdrant stop-qdrant check-qdrant \
         start-kubeview stop-kubeview check-kubeview \
         start-sonarqube stop-sonarqube check-sonarqube \
         scan-infra scan-secrets scan-sast scan-all k8s-scan-infra sbom-rustfs sbom-sonarqube \
@@ -54,6 +55,7 @@ help:
 	@echo "    make start-opensearch  / make stop-opensearch"
 	@echo "    make start-rabbitmq    / make stop-rabbitmq"
 	@echo "    make start-redis       / make stop-redis"
+	@echo "    make start-qdrant      / make stop-qdrant"
 	@echo "    make start-kubeview    / make stop-kubeview"
 	@echo "    make start-sonarqube   / make stop-sonarqube"
 	@echo ""
@@ -61,7 +63,7 @@ help:
 	@echo "    make check-postgres    / make check-mongo"
 	@echo "    make check-rustfs      / make check-opensearch"
 	@echo "    make check-rabbitmq    / make check-redis"
-	@echo "    make check-sonarqube"
+	@echo "    make check-qdrant      / make check-sonarqube"
 	@echo ""
 	@echo "  $(YELLOW)[🛡️ 보안 취약점 스캔 & SBOM (DevSecOps)]$(RESET)"
 	@echo "    make scan-infra        - k8s 매니페스트 보안 설정 오류(Misconfig) 스캔 (Trivy)"
@@ -106,14 +108,14 @@ status:
 start:
 	@echo "$(GREEN)🚀 전체 인프라 서비스를 기동합니다...$(RESET)"
 	@kubectl scale deployment postgres rustfs opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=1 -n $(NAMESPACE)
-	@kubectl scale statefulset opensearch rabbitmq redis --replicas=1 -n $(NAMESPACE)
+	@kubectl scale statefulset opensearch rabbitmq redis qdrant --replicas=1 -n $(NAMESPACE)
 	@kubectl scale statefulset mongodb --replicas=3 -n $(NAMESPACE)
 	@echo "$(GREEN)✔ 전체 서비스 기동 명령 완료 (파드가 뜨기까지 수 초가 소요됩니다)$(RESET)"
 
 stop:
 	@echo "$(YELLOW)🛑 전체 인프라 서비스를 일시 정지(Scale to 0)합니다...$(RESET)"
 	@kubectl scale deployment postgres rustfs opensearch-dashboards kubeview prometheus kube-state-metrics loki grafana authelia --replicas=0 -n $(NAMESPACE)
-	@kubectl scale statefulset mongodb opensearch rabbitmq redis --replicas=0 -n $(NAMESPACE)
+	@kubectl scale statefulset mongodb opensearch rabbitmq redis qdrant --replicas=0 -n $(NAMESPACE)
 	@echo "$(YELLOW)✔ 전체 서비스 정지 완료 (PVC 볼륨 데이터는 안전하게 보존됩니다)$(RESET)"
 
 restart: stop start
@@ -201,6 +203,15 @@ stop-redis:
 	@echo "$(YELLOW)🛑 Redis 일시 정지...$(RESET)"
 	@kubectl scale statefulset redis --replicas=0 -n $(NAMESPACE)
 
+# Qdrant (Vector DB)
+start-qdrant:
+	@echo "$(GREEN)🚀 Qdrant 기동...$(RESET)"
+	@kubectl scale statefulset qdrant --replicas=1 -n $(NAMESPACE)
+
+stop-qdrant:
+	@echo "$(YELLOW)🛑 Qdrant 일시 정지...$(RESET)"
+	@kubectl scale statefulset qdrant --replicas=0 -n $(NAMESPACE)
+
 # KubeView
 start-kubeview:
 	@echo "$(GREEN)🚀 KubeView 기동...$(RESET)"
@@ -222,7 +233,7 @@ stop-sonarqube:
 ## -----------------------------------------------------------------------------
 ## 🩺 헬스체크 (Health Checks)
 ## -----------------------------------------------------------------------------
-check: check-postgres check-mongo check-rustfs check-opensearch check-rabbitmq check-redis check-kubeview
+check: check-postgres check-mongo check-rustfs check-opensearch check-rabbitmq check-redis check-qdrant check-kubeview
 	@echo ""
 	@echo "$(GREEN)✨ 모든 서비스 검증 완료!$(RESET)"
 
@@ -249,6 +260,10 @@ check-rabbitmq:
 check-redis:
 	@echo -n "⚡ Redis PING 점검: "
 	@kubectl exec -n $(NAMESPACE) redis-0 -- /bin/sh -c 'redis-cli -a "$$REDIS_PASSWORD" ping' 2>/dev/null | grep -q "PONG" && echo "$(GREEN)정상 (PONG)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
+
+check-qdrant:
+	@echo -n "🧠 Qdrant 벡터 DB 점검: "
+	@kubectl exec -n $(NAMESPACE) qdrant-0 -- curl -s -f http://localhost:6333/readyz >/dev/null 2>&1 && echo "$(GREEN)정상 (Ready)$(RESET)" || echo "$(RED)확인 필요$(RESET)"
 
 check-kubeview:
 	@echo -n "👁️  KubeView 헬스체크: "
@@ -323,6 +338,7 @@ deploy:
 	@kubectl apply -f k8s/opensearch/opensearch.yaml
 	@kubectl apply -f k8s/rabbitmq/rabbitmq.yaml
 	@kubectl apply -f k8s/redis/redis.yaml
+	@kubectl apply -f k8s/qdrant/qdrant.yaml
 	@kubectl apply -f k8s/kubeview/kubeview.yaml
 	@kubectl apply -f k8s/sonarqube/sonarqube.yaml
 	@kubectl apply -f k8s/prometheus/prometheus-rbac.yaml

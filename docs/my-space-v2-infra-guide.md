@@ -86,14 +86,15 @@
 
 v2 코드 구현이 끝나고 홈랩에 올릴 날이 오면, 아래 4단계를 위에서 아래로 차근차근 따라 하면 됩니다.
 
-### Step 1. v1 앱 잠시 멈추기 (Scale to 0)
+### Step 1. v1 앱 잠시 멈추기 (Scale to 0 + Argo CD 자동 복구 일시 해제)
 - [ ] 홈랩 k3s 클러스터(`192.168.0.10:6443`) 정상 응답 확인
-- [ ] v1 앱 3개 중지 (`kubectl scale deploy my-space-frontend my-space-api my-space-ai -n apps --replicas=0`)
+- [ ] **`make stop-apps`** 실행 (단순 `kubectl scale`만 치면 Argo CD의 `selfHeal`이 몇 초 만에 앱을 다시 살리므로, 반드시 Argo CD 자동 동기화를 잠시 끄고 내려야 합니다)
+- [ ] `kubectl -n apps get pods`에서 `my-space-api`·`my-space-ai`·`my-space-frontend` 파드가 `Terminating` 포함 **0건**인지 확인
 
 ### Step 2. 원본 데이터 안전 백업 (돌아갈 안전망 확보)
-- [ ] **PostgreSQL** 전체 덤프 백업 (상세 절차는 후속 `BE-015`·`INF-009` 참조)
-- [ ] **RustFS** 버킷(`my-space-markdown`, `my-space-assets`) 백업
-- [ ] *(참고)* OpenSearch와 Qdrant는 원본에서 다시 만들 수 있는 파생 색인이므로 백업 필수 대상이 아닙니다.
+- [ ] **PostgreSQL** (`postgres:18`의 `homelab_db`) 전체 덤프 백업 (상세 기준: [`INF-009`](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-009-backup-recovery.md), 후속 `BE-015`)
+- [ ] **RustFS** 버킷 2종(`my-space-markdown`, `my-space-assets`) 백업 (`loki-data`는 제외)
+- [ ] *(참고)* OpenSearch와 Qdrant는 원본에서 다시 만들 수 있는 파생 색인이므로 백업 필수 대상이 아닙니다. 단, **Loki 로그도 RustFS(`loki-data`)를 쓰므로 RustFS 작업 중에는 `kubectl logs`로 직접 로그를 확인**합니다.
 
 ### Step 3. v2 인프라 설정·시크릿·매니페스트 한 번에 교체
 - [ ] **RustFS 이미지 고정**: [`k8s/rustfs/rustfs.yaml`](file:///Users/limkeunhyeok/workspace/homelab-infra/k8s/rustfs/rustfs.yaml)의 `rustfs/rustfs:latest`를 검증된 고정 버전/digest로 변경 (`ADR-0010`)
@@ -105,7 +106,7 @@ v2 코드 구현이 끝나고 홈랩에 올릴 날이 오면, 아래 4단계를 
 - [ ] **네트워크 점검**: k3s CNI의 `NetworkPolicy` 집행 여부 확인 및 필요 시 `apps` 네임스페이스 정책 적용
 
 ### Step 4. v2 기동 및 최종 점검
-- [ ] Argo CD 동기화 및 세 앱(`my-space-frontend`, `my-space-api`, `my-space-ai`) `Running / Ready` 확인
+- [ ] `make start-apps` (또는 Argo CD 자동 동기화 복구)로 세 앱(`my-space-frontend`, `my-space-api`, `my-space-ai`)과 `qdrant` StatefulSet `Running / Ready` 확인
 - [ ] **접근 제어 확인 4가지**:
   1. 로그인 전 접속 시 Authelia 로그인 페이지로 이동하는가? (미인증 차단)
   2. `https://my-space.homelab.local`에서 로그인 후 노트 조회·저장이 정상 동작하는가? (동일 출처 성공)
@@ -122,6 +123,9 @@ v2 코드 구현이 끝나고 홈랩에 올릴 날이 오면, 아래 4단계를 
   - [INF-003 네트워크와 접근 제어](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-003-network-access.md)
   - [INF-005 CI/CD 파이프라인](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-005-ci-cd.md)
   - [INF-007 시크릿 관리](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-007-secrets.md)
+  - [INF-009 백업과 복구](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-009-backup-recovery.md)
+  - [INF-010 모니터링·로그·추적·알림](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-010-observability.md)
+  - [INF-011 인프라 운영 절차](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-011-ops-procedures.md)
 - **현행 v1 홈랩 운영 런북 (`homelab-infra`)**:
   - [my-space 애플리케이션 스펙](file:///Users/limkeunhyeok/workspace/homelab-infra/.agents/references/services/my-space.md)
   - [Argo CD 운영 런북](file:///Users/limkeunhyeok/workspace/homelab-infra/.agents/references/services/argocd.md)

@@ -23,7 +23,7 @@ data:
           "collapsed": false,
           "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
           "id": 100,
-          "title": "Service Health & Status",
+          "title": "Service Health & Readiness",
           "type": "row"
         },
         {
@@ -35,7 +35,7 @@ data:
                 {
                   "options": {
                     "0": { "color": "red", "index": 0, "text": "Down" },
-                    "1": { "color": "green", "index": 1, "text": "Running" }
+                    "1": { "color": "green", "index": 1, "text": "Ready" }
                   },
                   "type": "value"
                 }
@@ -67,12 +67,12 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(kube_pod_status_phase{namespace=\"apps\", pod=~\"my-space-backend-.*\", phase=\"Running\"}) or vector(0)",
+              "expr": "sum(kube_pod_status_ready{namespace=\"apps\", pod=~\"my-space-api-.*\", condition=\"true\"}) or vector(0)",
               "instant": true,
               "refId": "A"
             }
           ],
-          "title": "Backend Pod Status",
+          "title": "API Pod Ready",
           "type": "stat"
         },
         {
@@ -84,7 +84,7 @@ data:
                 {
                   "options": {
                     "0": { "color": "red", "index": 0, "text": "Down" },
-                    "1": { "color": "green", "index": 1, "text": "Running" }
+                    "1": { "color": "green", "index": 1, "text": "Ready" }
                   },
                   "type": "value"
                 }
@@ -116,12 +116,12 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(kube_pod_status_phase{namespace=\"apps\", pod=~\"my-space-frontend-.*\", phase=\"Running\"}) or vector(0)",
+              "expr": "sum(kube_pod_status_ready{namespace=\"apps\", pod=~\"my-space-ai-.*\", condition=\"true\"}) or vector(0)",
               "instant": true,
               "refId": "A"
             }
           ],
-          "title": "Frontend Pod Status",
+          "title": "AI Pod Ready",
           "type": "stat"
         },
         {
@@ -129,12 +129,20 @@ data:
           "fieldConfig": {
             "defaults": {
               "color": { "mode": "thresholds" },
-              "mappings": [],
+              "mappings": [
+                {
+                  "options": {
+                    "0": { "color": "red", "index": 0, "text": "Down" },
+                    "1": { "color": "green", "index": 1, "text": "Ready" }
+                  },
+                  "type": "value"
+                }
+              ],
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
-                  { "color": "green", "value": null },
-                  { "color": "red", "value": 1 }
+                  { "color": "red", "value": null },
+                  { "color": "green", "value": 1 }
                 ]
               }
             }
@@ -157,12 +165,12 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"apps\", pod=~\"my-space-.*\"}) or vector(0)",
+              "expr": "sum(kube_pod_status_ready{namespace=\"apps\", pod=~\"my-space-frontend-.*\", condition=\"true\"}) or vector(0)",
               "instant": true,
               "refId": "A"
             }
           ],
-          "title": "Total Pod Restarts",
+          "title": "Frontend Pod Ready",
           "type": "stat"
         },
         {
@@ -174,16 +182,16 @@ data:
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
-                  { "color": "blue", "value": null }
+                  { "color": "green", "value": null },
+                  { "color": "red", "value": 1 }
                 ]
-              },
-              "unit": "s"
+              }
             }
           },
           "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
           "id": 4,
           "options": {
-            "colorMode": "value",
+            "colorMode": "background",
             "graphMode": "none",
             "justifyMode": "auto",
             "orientation": "auto",
@@ -198,12 +206,12 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "time() - max(kube_pod_start_time{namespace=\"apps\", pod=~\"my-space-backend-.*\"})",
+              "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"apps\", pod=~\"my-space-(api|ai|frontend)-.*\"}) or vector(0)",
               "instant": true,
               "refId": "A"
             }
           ],
-          "title": "Backend Uptime",
+          "title": "Total Pod Restarts",
           "type": "stat"
         },
         {
@@ -227,10 +235,18 @@ data:
             },
             "overrides": [
               {
-                "matcher": { "id": "byName", "options": "backend limit (500m)" },
+                "matcher": { "id": "byName", "options": "api limit (500m)" },
                 "properties": [
                   { "id": "custom.lineStyle", "value": { "dash": [5, 5], "fill": "dash" } },
                   { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } },
+                  { "id": "custom.fillOpacity", "value": 0 }
+                ]
+              },
+              {
+                "matcher": { "id": "byName", "options": "ai limit (500m)" },
+                "properties": [
+                  { "id": "custom.lineStyle", "value": { "dash": [5, 5], "fill": "dash" } },
+                  { "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } },
                   { "id": "custom.fillOpacity", "value": 0 }
                 ]
               },
@@ -253,27 +269,39 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"apps\", pod=~\"my-space-backend-.*\", container!=\"\"}[1m]))",
-              "legendFormat": "backend actual (cores)",
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"apps\", pod=~\"my-space-api-.*\", container!=\"\"}[1m]))",
+              "legendFormat": "api actual (cores)",
               "refId": "A"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"apps\", pod=~\"my-space-ai-.*\", container!=\"\"}[1m]))",
+              "legendFormat": "ai actual (cores)",
+              "refId": "B"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"apps\", pod=~\"my-space-frontend-.*\", container!=\"\"}[1m]))",
               "legendFormat": "frontend actual (cores)",
-              "refId": "B"
+              "refId": "C"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"backend\", resource=\"cpu\"})",
-              "legendFormat": "backend limit (500m)",
-              "refId": "C"
+              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"api\", resource=\"cpu\"})",
+              "legendFormat": "api limit (500m)",
+              "refId": "D"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"ai\", resource=\"cpu\"})",
+              "legendFormat": "ai limit (500m)",
+              "refId": "E"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"frontend\", resource=\"cpu\"})",
               "legendFormat": "frontend limit (200m)",
-              "refId": "D"
+              "refId": "F"
             }
           ],
           "title": "CPU Usage (Cores)",
@@ -293,10 +321,18 @@ data:
             },
             "overrides": [
               {
-                "matcher": { "id": "byName", "options": "backend limit (512Mi)" },
+                "matcher": { "id": "byName", "options": "api limit (512Mi)" },
                 "properties": [
                   { "id": "custom.lineStyle", "value": { "dash": [5, 5], "fill": "dash" } },
                   { "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } },
+                  { "id": "custom.fillOpacity", "value": 0 }
+                ]
+              },
+              {
+                "matcher": { "id": "byName", "options": "ai limit (512Mi)" },
+                "properties": [
+                  { "id": "custom.lineStyle", "value": { "dash": [5, 5], "fill": "dash" } },
+                  { "id": "color", "value": { "fixedColor": "purple", "mode": "fixed" } },
                   { "id": "custom.fillOpacity", "value": 0 }
                 ]
               },
@@ -319,27 +355,39 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(container_memory_working_set_bytes{namespace=\"apps\", pod=~\"my-space-backend-.*\", container!=\"\"})",
-              "legendFormat": "backend actual (bytes)",
+              "expr": "sum(container_memory_working_set_bytes{namespace=\"apps\", pod=~\"my-space-api-.*\", container!=\"\"})",
+              "legendFormat": "api actual (bytes)",
               "refId": "A"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(container_memory_working_set_bytes{namespace=\"apps\", pod=~\"my-space-ai-.*\", container!=\"\"})",
+              "legendFormat": "ai actual (bytes)",
+              "refId": "B"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "sum(container_memory_working_set_bytes{namespace=\"apps\", pod=~\"my-space-frontend-.*\", container!=\"\"})",
               "legendFormat": "frontend actual (bytes)",
-              "refId": "B"
+              "refId": "C"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"backend\", resource=\"memory\"})",
-              "legendFormat": "backend limit (512Mi)",
-              "refId": "C"
+              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"api\", resource=\"memory\"})",
+              "legendFormat": "api limit (512Mi)",
+              "refId": "D"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"ai\", resource=\"memory\"})",
+              "legendFormat": "ai limit (512Mi)",
+              "refId": "E"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "sum(kube_pod_container_resource_limits{namespace=\"apps\", container=\"frontend\", resource=\"memory\"})",
               "legendFormat": "frontend limit (128Mi)",
-              "refId": "D"
+              "refId": "F"
             }
           ],
           "title": "Memory Usage (Working Set)",
@@ -374,18 +422,30 @@ data:
           "targets": [
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"apps\", pod=~\"my-space-backend-.*\"}[1m]))",
-              "legendFormat": "Backend Received (Upload In)",
+              "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"apps\", pod=~\"my-space-api-.*\"}[1m]))",
+              "legendFormat": "API Received (Upload In)",
               "refId": "A"
             },
             {
               "datasource": { "type": "prometheus", "uid": "prometheus" },
-              "expr": "sum(rate(container_network_transmit_bytes_total{namespace=\"apps\", pod=~\"my-space-backend-.*\"}[1m]))",
-              "legendFormat": "Backend Transmitted (Download Out)",
+              "expr": "sum(rate(container_network_transmit_bytes_total{namespace=\"apps\", pod=~\"my-space-api-.*\"}[1m]))",
+              "legendFormat": "API Transmitted (Download Out)",
               "refId": "B"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"apps\", pod=~\"my-space-ai-.*\"}[1m]))",
+              "legendFormat": "AI Received",
+              "refId": "C"
+            },
+            {
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum(rate(container_network_transmit_bytes_total{namespace=\"apps\", pod=~\"my-space-ai-.*\"}[1m]))",
+              "legendFormat": "AI Transmitted",
+              "refId": "D"
             }
           ],
-          "title": "Backend Network I/O Bandwidth (PDF Upload / Download)",
+          "title": "API & AI Network I/O Bandwidth",
           "type": "timeseries"
         },
         {
@@ -404,20 +464,20 @@ data:
             "enableLogDetails": true,
             "prettifyLogMessage": true,
             "showCommonLabels": false,
-            "showLabels": false,
+            "showLabels": true,
             "sortOrder": "Descending",
             "wrapLogMessage": true
           },
           "targets": [
             {
               "datasource": { "type": "loki", "uid": "loki" },
-              "editorMode": "builder",
-              "expr": "{namespace=\"apps\", app=\"my-space-backend\"}",
+              "editorMode": "code",
+              "expr": "{namespace=\"apps\", app=~\"my-space-api|my-space-ai\"}",
               "queryType": "range",
               "refId": "A"
             }
           ],
-          "title": "Live Backend Application Logs",
+          "title": "Live API & AI Application Logs",
           "type": "logs"
         }
       ],
@@ -436,5 +496,5 @@ data:
       "timezone": "browser",
       "title": "My Space Application Observability",
       "uid": "my-space-overview",
-      "version": 1
+      "version": 2
     }

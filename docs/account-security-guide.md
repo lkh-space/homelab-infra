@@ -20,7 +20,7 @@ make audit-users
 
 | 서비스 | 정상 승인 계정 (Allowlist) | 보유 권한 | 비고 |
 | :--- | :--- | :--- | :--- |
-| **PostgreSQL** | `postgres` | `superuser`, `createdb` | 이외 계정 발견 시 점검 필수 |
+| **PostgreSQL** | `postgres` | `superuser`, `createdb` | 이외 계정 발견 시 점검 필수 *(v2 컷오버 시 분리 예정인 앱·백업 계정 `api`/`ai`/`backup`/`restore`는 생성과 동시에 이 표와 `scripts/audit-users.sh` Allowlist에 등록해야 오탐을 방지함 — `INF-007`·`INF-009`)* |
 | **MongoDB** | `admin` (DB: `admin`) | `root@admin` | `admin.system.users` 전체 기준 |
 | **RabbitMQ** | `admin` | `[administrator]` | `guest` 등 추가 계정 없어야 정상 |
 | **OpenSearch** | `admin` (및 기본 내장 계정 6종) | `admin` | 기본 내장(`logstash`, `kibanaserver`, `readall`, `kibanaro`, `snapshotrestore`, `anomalyadmin`) 외 미승인 계정 발견 시 점검 |

@@ -44,9 +44,10 @@ AI 에이전트 전용 런북: [`.agents/references/troubleshooting.md`](file://
 - **증상 A: 파드 `ImagePullBackOff` 발생**
   - **원인**: Docker Hub 레지스트리 인증 Secret(`dockerhub-secret`) 누락 또는 만료.
   - **조치**: `kubectl create secret docker-registry dockerhub-secret --docker-server=https://index.docker.io/v1/ --docker-username=<USER> --docker-password=<PASS> -n apps --dry-run=client -o yaml | kubectl apply -f -` 실행.
-- **증상 B: Docker Hub에 새 이미지를 푸시했으나 2분이 지나도 파드가 롤아웃되지 않음**
+- **증상 B: [v1 전용] Docker Hub에 새 이미지를 푸시했으나 2분이 지나도 파드가 롤아웃되지 않음**
   - **진단**: `kubectl logs -n argocd -l app.kubernetes.io/name=argocd-image-updater -f`로 폴링 로그 확인.
-  - **조치**: Application 어노테이션(`write-back-method: argocd`, `update-strategy: latest`)을 점검하거나, ArgoCD UI(`https://argocd.homelab.local`)에서 수동 Sync / Rollback(`argocd app rollback <APP> <ID>`) 수행.
+  - **조치 (v1)**: Application 어노테이션(`write-back-method: argocd`, `update-strategy: latest`)을 점검하거나, ArgoCD UI(`https://argocd.homelab.local`)에서 수동 Sync 수행.
+  - **⚠️ v2 전환 후 주의 (`INF-005`, `INF-011 RB-004`)**: v2에서는 `argocd-image-updater`를 제거하고 **Git 매니페스트의 고정 digest(`@sha256:...`)**로 배포·롤백합니다. v2에서는 `argocd app rollback` 단독 실행 대신 Git에서 직전 정상 digest로 복귀해 동기화하십시오.
 - **증상 C: ArgoCD CRD 배포 시 `Too long: must have at most 262144 bytes` 에러 발생**
   - **조치**: Client-Side 어노테이션 용량 한도 초과이므로 Server-Side Apply 옵션으로 배포: `kubectl apply --server-side --force-conflicts -k k8s/argocd`.
 
@@ -59,7 +60,7 @@ AI 에이전트 전용 런북: [`.agents/references/troubleshooting.md`](file://
   - **조치**: WSL2 터미널에서 `sudo sysctl -w vm.max_map_count=262144` 실행 및 `/etc/sysctl.conf`에 `vm.max_map_count=262144` 영구 추가.
 - **RabbitMQ Consumer 누락 (`consumers: 0`) 및 인덱싱 큐 적체**:
   - **진단**: `kubectl exec -n infra rabbitmq-0 -- rabbitmqctl list_queues name messages consumers`
-  - **조치**: `consumers`가 0이면 `kubectl rollout restart deployment my-space-ai -n apps`로 AI 워커를 재기동하여 큐 리스너를 재등록합니다 (손상 메시지 강제 비우기: `rabbitmqctl purge_queue markdown-indexing-queue`).
+  - **조치**: `consumers`가 0이면 `kubectl rollout restart deployment my-space-ai -n apps`로 AI 워커를 재기동하여 큐 리스너를 재등록합니다. (손상 메시지 강제 비우기: `rabbitmqctl purge_queue markdown-indexing-queue` — **⚠️ v2에서는 큐를 비우거나 유실하면 기존 `SENT` 문서가 누락되므로 반드시 [`INF-011 RB-003`](file:///Users/limkeunhyeok/workspace/my-space-docs/infrastructure/inf-011-ops-procedures.md#rb-003) 전체 재색인을 후속 수행하십시오.**)
 - **RabbitMQ 채널 에러 406 (`PRECONDITION_FAILED`) - 큐 파라미터 불일치**:
   - **증상**: 애플리케이션 기동 시 `RabbitMQ 채널 에러 발생: 406 (PRECONDITION-FAILED) inequivalent arg 'x-dead-letter-exchange' for queue 'markdown-indexing-queue'` 에러와 함께 연결 차단.
   - **원인**: 브로커에 기존 옵션(DLX 미지정)으로 선언된 큐가 남아있는 상태에서, 신규 앱 코드가 DLX(`x-dead-letter-exchange: markdown-indexing-queue.dlx`) 옵션을 포함해 선언(QueueDeclare)하려 하여 AMQP 명세 충돌 발생.
@@ -71,8 +72,8 @@ AI 에이전트 전용 런북: [`.agents/references/troubleshooting.md`](file://
 - **MongoDB ReplicaSet 쿼럼 깨짐 (`rs.status().ok: 0`)**:
   - **원인**: 절전 모드 해제 시 1개 노드만 기동되었거나 Primary 선출 실패.
   - **조치**: `kubectl scale statefulset mongodb --replicas=3 -n infra`로 3개 노드를 모두 올린 뒤, `kubectl exec -n infra mongodb-0 -c mongodb -- mongosh -u admin -p <PASS> --authenticationDatabase admin --eval "rs.status()"`로 Primary 선출을 확인합니다.
-- **MinIO 비밀번호 변경 후 Loki 로그 수집 403 에러**:
-  - **조치**: `minio-secret` 갱신 후 `kubectl rollout restart deployment loki -n infra`를 실행하여 새 S3 자격증명을 반영합니다.
+- **RustFS 비밀번호 변경 후 Loki 로그 수집 403 에러**:
+  - **조치**: `rustfs-secret` 갱신 후 `kubectl rollout restart deployment loki -n infra`를 실행하여 새 S3 자격증명을 반영합니다. *(주의: RustFS 장애·재기동 중에는 Loki도 함께 영향을 받으므로 1차 진단은 `kubectl logs`로 직접 조회합니다.)*
 
 ---
 
@@ -152,15 +153,15 @@ Windows 데스크탑이 켜진 후 MacBook에서 원격 인프라를 정상화�
 
 | 명령어 | 실행 스크립트 / 내부 동작 | 용도 설명 |
 | :--- | :--- | :--- |
-| `make status` | `kubectl get nodes,pods,pvc,ingress,cert -A` | 클러스터 노드, 전체 파드, PVC, Ingress, TLS 인증서 상태 일괄 조회 |
-| `make check` | 헬스체크 스크립트 실행 | 7대 핵심 인프라 서비스 정상 응답 여부 일괄 검증 |
+| `make status` | `kubectl get nodes` + `-n infra` 조회 | 클러스터 노드와 `infra` 네임스페이스 파드·PVC·Ingress·TLS 인증서 상태 조회 *(앱은 `kubectl -n apps get deploy,pods`로 별도 확인)* |
+| `make check` | 헬스체크 스크립트 실행 | 핵심 인프라 서비스(`postgres`, `mongo`, `rustfs`, `opensearch`, `rabbitmq`, `redis`, `qdrant`, `kubeview`) 정상 응답 검증 |
 | `make check-monitoring` | 모니터링 스택 검증 | Prometheus, Loki, Grafana, Alloy 정상 동작 검증 |
 | `make mem` | `./scripts/resource-saver.sh status` | 호스트 CPU/RAM 사용량 및 메모리 상위 10개 파드 조회 |
-| `make stop-apps` / `start-apps` | `./scripts/resource-saver.sh` | `my-space` 앱 파드 일시 정지 및 복구 (ArgoCD Self-Heal 연동) |
+| `make stop-apps` / `start-apps` | `./scripts/resource-saver.sh` | `my-space` 앱 파드 일시 정지(ArgoCD Self-Heal 해제 + 종료 대기) 및 복구 |
 | `make stop-heavy` / `start-heavy` | `./scripts/resource-saver.sh` | OpenSearch 및 MongoDB(3노드) 절전 및 복구 (약 1.8GB 확보) |
 | `make sleep` / `make wake` | `./scripts/resource-saver.sh` | 클러스터 전체 딥슬립(약 3.5GB+ 확보) 및 의존성 순서 기반 전체 기동 |
 | `make secrets` | 로컬 `.env.*` ➔ K8s Secret | 각 서비스의 환경변수 시크릿 매니페스트 일괄 생성 및 덮어쓰기 |
-| `make deploy` | `kubectl apply` 일괄 실행 | 전체 인프라 및 애플리케이션 매니페스트 클러스터 반영 |
+| `make deploy` | `kubectl apply` 일괄 실행 | `infra` 네임스페이스 주요 인프라·모니터링 매니페스트 클러스터 반영 *(앱 워크로드는 Argo CD가 관리)* |
 | `make hosts` | `sudo ./scripts/setup-hosts.sh 192.168.0.10` | MacBook `/etc/hosts`에 11개 `*.homelab.local` 도메인 자동 등록 |
 | `make ca` | `sudo ./scripts/install-ca.sh` | 사설 Root CA 인증서를 추출하여 MacBook 시스템 키체인에 신뢰 등록 |
 | `./scripts/rotate-password.sh <svc>` | 비밀번호 순환 스크립트 | 특정 인프라 서비스의 비밀번호를 원클릭으로 교체 및 동기화 |
